@@ -1,4 +1,4 @@
-    <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
@@ -59,12 +59,43 @@
       border-radius: 6px;
       font-size: 0.95rem;
     }
+    .drop-zone {
+      margin-top: 14px;
+      min-height: 160px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 28px 20px;
+      text-align: center;
+      color: var(--muted);
+      background: #fafbfc;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    }
+    .drop-zone strong {
+      font-size: 1.05rem;
+      color: var(--text);
+    }
+    .drop-zone.dragover {
+      border-color: var(--primary);
+      background: #eef6ff;
+      color: var(--primary);
+      transform: scale(1.005);
+    }
+    .drop-zone small {
+      display: block;
+      margin-top: 6px;
+      font-size: 0.88rem;
+    }
     .actions {
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
       align-items: center;
-      margin-top: 12px;
+      margin-top: 14px;
     }
     button {
       background: var(--primary);
@@ -86,6 +117,11 @@
     button.secondary {
       background: #1a7f37;
     }
+    button.ghost {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
     .status {
       font-size: 0.9rem;
       color: var(--muted);
@@ -103,6 +139,44 @@
       width: 0%;
       background: var(--primary);
       transition: width 0.2s;
+    }
+    .avg-banner {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: baseline;
+      background: #f0f6ff;
+      border: 1px solid #b6d4fe;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .avg-banner .main-avg {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+    .slot-avg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .slot-avg-card {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      background: #fafbfc;
+      font-size: 0.84rem;
+    }
+    .slot-avg-card .slot-name {
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .slot-avg-card .slot-val {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-top: 2px;
     }
     table {
       width: 100%;
@@ -162,9 +236,15 @@
         </div>
       </div>
 
+      <div id="dropZone" class="drop-zone" role="button" tabindex="0">
+        <strong>ここにカード画像またはフォルダをドラッグ＆ドロップ</strong>
+        <small>クリックしてファイル選択もできます（選択中：<span id="selectedCount">0</span>枚）</small>
+      </div>
+
       <div class="actions">
         <button id="startBtn">読み取り開始</button>
         <button id="downloadBtn" class="secondary" disabled>Excel（.xlsx）ダウンロード</button>
+        <button id="clearFilesBtn" type="button" class="ghost">選択クリア</button>
         <span id="statusText" class="status">待機中</span>
       </div>
       <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
@@ -177,6 +257,14 @@
 
     <div class="panel">
       <label>読み取り結果プレビュー（集計対象：<span id="validCount">0</span>件 / 除外：<span id="excludedCount">0</span>件）</label>
+
+      <div class="avg-banner">
+        <div class="main-avg">1日平均滞留時間：<span id="dailyAvg">-</span></div>
+        <div class="status">※各時間帯は先頭30件までを集計（Excel出力と同一）</div>
+      </div>
+
+      <div id="slotAvgGrid" class="slot-avg-grid"></div>
+
       <table id="resultTable">
         <thead>
           <tr>
@@ -209,21 +297,142 @@
     ];
 
     let allResults = [];
+    let selectedFiles = [];
 
+    const filesInput = document.getElementById("files");
+    const dropZone = document.getElementById("dropZone");
+    const selectedCountEl = document.getElementById("selectedCount");
+    const clearFilesBtn = document.getElementById("clearFilesBtn");
     const logBox = document.getElementById("logBox");
     const statusText = document.getElementById("statusText");
     const progressFill = document.getElementById("progressFill");
     const startBtn = document.getElementById("startBtn");
     const downloadBtn = document.getElementById("downloadBtn");
     const tbody = document.querySelector("#resultTable tbody");
+    const slotAvgGrid = document.getElementById("slotAvgGrid");
+    const dailyAvgEl = document.getElementById("dailyAvg");
 
     function log(msg) {
       const time = new Date().toLocaleTimeString("ja-JP");
       logBox.textContent = `[${time}] ${msg}\n` + logBox.textContent;
     }
 
-    // 画像を圧縮してBase64化（タイムアウト・容量オーバー防止）
-    function compressImage(file, maxWidth = 1280, quality = 0.8) {
+    function isImageFile(file) {
+      if (!file) return false;
+      if (file.type && file.type.startsWith("image/")) return true;
+      return /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(file.name || "");
+    }
+
+    function syncSelectedFiles(newFiles, replace = false) {
+      const validNew = Array.from(newFiles || []).filter(isImageFile);
+      if (replace) {
+        selectedFiles = validNew;
+      } else {
+        const seen = new Set(selectedFiles.map((f) => `${f.name}__${f.size}__${f.lastModified}`));
+        for (const f of validNew) {
+          const key = `${f.name}__${f.size}__${f.lastModified}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            selectedFiles.push(f);
+          }
+        }
+      }
+      selectedFiles.sort((a, b) => a.name.localeCompare(b.name, "ja"));
+      selectedCountEl.textContent = String(selectedFiles.length);
+      statusText.textContent = selectedFiles.length > 0 ? `${selectedFiles.length}枚の画像を選択中` : "待機中";
+    }
+
+    function traverseEntry(entry) {
+      return new Promise((resolve) => {
+        if (!entry) return resolve([]);
+        if (entry.isFile) {
+          entry.file((file) => resolve([file]), () => resolve([]));
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          const collected = [];
+          const readBatch = () => {
+            reader.readEntries(async (entries) => {
+              if (!entries.length) return resolve(collected);
+              for (const child of entries) {
+                const sub = await traverseEntry(child);
+                collected.push(...sub);
+              }
+              readBatch();
+            }, () => resolve(collected));
+          };
+          readBatch();
+        } else {
+          resolve([]);
+        }
+      });
+    }
+
+    async function extractDroppedFiles(dataTransfer) {
+      const items = Array.from(dataTransfer?.items || []);
+      const entries = items
+        .map((it) => (typeof it.webkitGetAsEntry === "function" ? it.webkitGetAsEntry() : null))
+        .filter(Boolean);
+
+      if (entries.length > 0) {
+        const files = [];
+        for (const entry of entries) {
+          const found = await traverseEntry(entry);
+          files.push(...found);
+        }
+        return files;
+      }
+      return Array.from(dataTransfer?.files || []);
+    }
+
+    filesInput.addEventListener("change", () => {
+      syncSelectedFiles(filesInput.files, true);
+    });
+
+    dropZone.addEventListener("click", () => filesInput.click());
+    dropZone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        filesInput.click();
+      }
+    });
+
+    ["dragenter", "dragover"].forEach((eventName) => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((eventName) => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove("dragover");
+      });
+    });
+
+    dropZone.addEventListener("drop", async (e) => {
+      const dropped = await extractDroppedFiles(e.dataTransfer);
+      const images = dropped.filter(isImageFile);
+      if (images.length === 0) {
+        log("ドロップされた項目に画像ファイルが見つかりませんでした。");
+        statusText.textContent = "画像ファイルが見つかりません";
+        return;
+      }
+      syncSelectedFiles(images, false);
+      log(`ドラッグ＆ドロップで ${images.length} 枚の画像を追加しました（合計 ${selectedFiles.length} 枚）。`);
+    });
+
+    clearFilesBtn.addEventListener("click", () => {
+      selectedFiles = [];
+      filesInput.value = "";
+      selectedCountEl.textContent = "0";
+      statusText.textContent = "待機中";
+      log("選択中の画像をクリアしました。");
+    });
+
+    function compressImage(file, maxWidth = 2048, quality = 0.85) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = reject;
@@ -279,7 +488,7 @@
 
     function getSlotIndex(distMins) {
       const hour = Math.floor(distMins / 60);
-      if (hour === 9 || hour === 10) return 0; // 9時台は ①10:00～11:00 に含める
+      if (hour === 9 || hour === 10) return 0;
       const idx = hour - 10;
       if (idx >= 0 && idx < SLOTS.length) return idx;
       return -1;
@@ -307,11 +516,11 @@
     }
 
     startBtn.addEventListener("click", async () => {
-      const files = Array.from(document.getElementById("files").files || []);
+      const files = selectedFiles.length > 0 ? selectedFiles : Array.from(filesInput.files || []);
       const passcode = document.getElementById("passcode").value.trim();
 
       if (files.length === 0) {
-        alert("画像ファイルを選択してください。");
+        alert("画像ファイルを選択またはドラッグ＆ドロップしてください。");
         return;
       }
 
@@ -327,7 +536,7 @@
         progressFill.style.width = `${Math.round((i / files.length) * 100)}%`;
 
         try {
-          const { base64, mimeType } = await compressImage(file, 2048, 0.85);
+          const { base64, mimeType } = await compressImage(file);
           const result = await callAnalyzeWithRetry({
             passcode,
             imageBase64: base64,
@@ -393,10 +602,43 @@
       for (const r of allResults) {
         if (r.valid) buckets[r.slotIdx].push(r);
       }
-      // 各時間帯内で配付時間（昇順）にソートし、先頭30件まで
       return buckets.map((arr) =>
         arr.sort((a, b) => a.distMins - b.distMins).slice(0, 30)
       );
+    }
+
+    function renderAverages(buckets) {
+      const allStayMins = [];
+      slotAvgGrid.innerHTML = "";
+
+      SLOTS.forEach((slot, sIdx) => {
+        const items = buckets[sIdx];
+        const card = document.createElement("div");
+        card.className = "slot-avg-card";
+
+        if (items.length > 0) {
+          const sum = items.reduce((acc, it) => acc + it.stayMins, 0);
+          const avg = formatDuration(Math.round(sum / items.length));
+          items.forEach((it) => allStayMins.push(it.stayMins));
+          card.innerHTML = `
+            <div class="slot-name">${slot.short}（${items.length}件）</div>
+            <div class="slot-val">${avg}</div>
+          `;
+        } else {
+          card.innerHTML = `
+            <div class="slot-name">${slot.short}（0件）</div>
+            <div class="slot-val">-</div>
+          `;
+        }
+        slotAvgGrid.appendChild(card);
+      });
+
+      if (allStayMins.length > 0) {
+        const totalSum = allStayMins.reduce((a, b) => a + b, 0);
+        dailyAvgEl.textContent = `${formatDuration(Math.round(totalSum / allStayMins.length))}（${allStayMins.length}件）`;
+      } else {
+        dailyAvgEl.textContent = "-";
+      }
     }
 
     function renderPreview() {
@@ -424,6 +666,7 @@
 
       document.getElementById("validCount").textContent = validCount;
       document.getElementById("excludedCount").textContent = excludedCount;
+      renderAverages(buildSlotBuckets());
     }
 
     downloadBtn.addEventListener("click", () => {
@@ -431,7 +674,6 @@
       const displayDate = document.getElementById("displayDate").value.trim();
       const buckets = buildSlotBuckets();
 
-      // 76行 x 30列のシート（元Excelと同じ5列×2段レイアウト）
       const rows = Array.from({ length: 76 }, () => Array(30).fill(""));
 
       rows[1][1] = "■東京会場　ショップ滞留時間検証";
@@ -496,4 +738,3 @@
   </script>
 </body>
 </html>
-
