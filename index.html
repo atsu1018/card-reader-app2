@@ -815,6 +815,28 @@
         }
       }
     }
+const stopBtn = document.getElementById("stopBtn");
+const passcodeInput = document.getElementById("passcode");
+let isProcessing = false;
+let cancelRequested = false;
+
+function syncStartButtonState() {
+  const filesCount = selectedFiles.length > 0 ? selectedFiles.length : (filesInput.files?.length || 0);
+  const hasPasscode = passcodeInput.value.trim().length > 0;
+  startBtn.disabled = isProcessing || !hasPasscode || filesCount === 0;
+  startBtn.title = !hasPasscode ? "合言葉を入力してください" : "";
+}
+
+passcodeInput.addEventListener("input", syncStartButtonState);
+filesInput.addEventListener("change", syncStartButtonState);
+
+stopBtn?.addEventListener("click", () => {
+  if (!isProcessing) return;
+  cancelRequested = true;
+  stopBtn.disabled = true;
+  statusText.textContent = "中止中...";
+  log("中止リクエストを受け付けました");
+});
 
     startBtn.addEventListener("click", async () => {
       const files = selectedFiles.length > 0 ? selectedFiles : Array.from(filesInput.files || []);
