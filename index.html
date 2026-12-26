@@ -373,6 +373,48 @@
       justify-self: start;
       margin: 0;
     }
+    /* 合言葉・シート名・日程表記を3列横並びにする */
+    .form-grid {
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      gap: 14px 16px !important;
+      align-items: start !important;
+    }
+
+    /* 各項目を「上：ラベル／下：入力欄」に揃える */
+    .form-grid > div {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 6px !important;
+      min-width: 0 !important;
+    }
+
+    .form-grid label {
+      font-size: 0.85rem !important;
+      font-weight: 700 !important;
+      color: #334155 !important;
+      white-space: nowrap !important;
+    }
+
+    .form-grid input[type="text"],
+    .form-grid input[type="password"] {
+      width: 100% !important;
+      max-width: none !important;
+      min-width: 0 !important;
+      height: 40px !important;
+      padding: 0 12px !important;
+      border-radius: 10px !important;
+      border: 1px solid #cbd5e1 !important;
+      background: #ffffff !important;
+      box-sizing: border-box !important;
+    }
+
+    /* 画面が狭いときは縦並びに戻す */
+    @media (max-width: 780px) {
+      .form-grid {
+        grid-template-columns: 1fr !important;
+      }
+    }
 
     
 
