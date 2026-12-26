@@ -287,6 +287,38 @@
       box-shadow: none;
       transform: none;
     }
+    .thumb-item {
+      position: relative;
+      overflow: visible; /* ← ばつボタンが枠外に出るならこれ！ */
+    }
+    .thumb-item img {
+      border-radius: 10px; /* 角丸はimg側に付ける */
+    }
+    .thumb-item button,
+    .thumb-remove {
+      position: absolute;
+      top: -7px;
+      right: -7px;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: #24292f;
+      color: #fff;
+      font-size: 12px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+      z-index: 2;
+    }
+    .thumb-item button:hover,
+    .thumb-remove:hover {
+      background: #e11d48;
+    }
 
     
 
