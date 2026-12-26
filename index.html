@@ -323,6 +323,20 @@
     #logBox {
       display: none;
     }
+    .thumb-item {
+      min-width: 0; /* グリッド内で文字がはみ出すのを防ぐ */
+    }
+    .thumb-item .thumb-name,
+    .thumb-item small,
+    .thumb-item span:not(.remove) {
+      display: block;
+      margin-top: 6px;
+      font-size: 0.72rem;
+      color: #475569;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
 
     
 
