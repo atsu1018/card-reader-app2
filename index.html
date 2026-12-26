@@ -1047,7 +1047,8 @@ function editResultRow(index) {
     <td>${r.valid ? formatDuration(r.stayMins) : "-"}</td>
     <td class="${r.valid ? "ok" : ""}">${r.valid ? "対象" : "除外"}</td>
     <td>${r.note}</td>
-    <td><button type="button" onclick="editResultRow(${i})">修正</button></td>
+        <td><button type="button" class="edit-row-btn" data-index="${i}">修正</button></td>
+
   `;
   tbody.appendChild(tr);
 }
@@ -1056,6 +1057,18 @@ function editResultRow(index) {
       document.getElementById("validCount").textContent = validCount;
       document.getElementById("excludedCount").textContent = excludedCount;
       renderAverages(buildSlotBuckets());
+      if (tbody && !tbody.dataset.editBound) {
+  tbody.dataset.editBound = "1";
+  tbody.addEventListener("click", (e) => {
+    const btn = e.target.closest(".edit-row-btn");
+    if (!btn) return;
+    const index = Number(btn.dataset.index);
+    if (Number.isInteger(index) && typeof editResultRow === "function") {
+      editResultRow(index);
+    }
+  });
+}
+
     }
 
     downloadBtn.addEventListener("click", () => {
