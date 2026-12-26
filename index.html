@@ -361,6 +361,18 @@
       width: 100%;
       max-width: 320px;
     }
+    .form-grid,
+    .form-grid * {
+      box-sizing: border-box;
+    }
+
+    .form-grid input[type="text"],
+    .form-grid input[type="password"] {
+      width: 100%;
+      max-width: 360px; /* 3つとも同じ最大幅に固定 */
+      justify-self: start;
+      margin: 0;
+    }
 
     
 
