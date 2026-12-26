@@ -1,108 +1,80 @@
-export default async (req) => {
-  if (req.method !== "POST") {
-    return new Response("Method Not Allowed", { status: 405 });
+export async function handler(event) {
+  if (event.httpMethod !== "POST") {
+    return { statusCode: 405, body: JSON.stringify({ error: "Method Not Allowed" }) };
   }
 
   try {
-    const body = await req.json();
-    const { passcode, imageBase64, mimeType, fileName } = body;
+    const { passcode, imageBase64, mimeType, fileName } = JSON.parse(event.body || "{}");
+    const expectedPasscode = (process.env.APP_PASSCODE || "").trim();
 
-    // 1. 合言葉チェック
-    const expectedPasscode = process.env.APP_PASSCODE;
-    if (expectedPasscode && passcode !== expectedPasscode) {
-      return new Response(JSON.stringify({ error: "合言葉が違います" }), {
-        status: 401,
-        headers: { "Content-Type": "application/json" },
-      });
+    if (expectedPasscode && (passcode || "").trim() !== expectedPasscode) {
+      return { statusCode: 401, body: JSON.stringify({ error: "合言葉が違います" }) };
     }
 
-    // 2. APIキー確認
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return new Response(JSON.stringify({ error: "サーバー側にAPIキーが設定されていません" }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
+      return { statusCode: 500, body: JSON.stringify({ error: "GEMINI_API_KEY が未設定です" }) };
     }
 
-    // 3. モデル名（環境変数で差し替え可能）
-    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const prompt = [
+      "画像に写っているすべての滞留時間カードを読み取ってください。",
+      "1枚の画像に複数枚のカードが並んでいても、除外せずすべて抽出してください。",
+      "各カードについて、上側の手書き時刻を distribution_time（HH:MM）、下側の手書き時刻を collection_time（HH:MM）としてください。",
+      "判読できないカードがある場合は readable: false にして note に理由を書いてください。",
+      '必ず次のJSON形式のみで返答してください: {"items":[{"readable":true,"distribution_time":"17:10","collection_time":"18:25","note":""}]}',
+    ].join("\n");
 
-    const prompt = `
-この画像には時間記録カードが写っています。
-以下のルールで時刻を読み取り、必ずJSONのみで返してください。
-
-- 配付時間 (distribution_time): カードの【上側】に記載されている時刻（HH:MM形式、24時間表記）
-- 回収時間 (collection_time): カードの【下側】に記載されている時刻（HH:MM形式、24時間表記）
-- 不明瞭でどちらか一方でも正確に読み取れない場合は readable を false にし、時刻は null にしてください。
-- 読み取れた場合は readable を true にしてください。
-- 備考 (note): 読み取りの補足や判読しにくかった点があれば短く記載（なければ空文字）。
-`.trim();
-
-    const payload = {
-      contents: [
-        {
-          parts: [
-            { text: prompt },
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
             {
-              inline_data: {
-                mime_type: mimeType || "image/jpeg",
-                data: imageBase64,
-              },
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: mimeType || "image/jpeg", data: imageBase64 } },
+              ],
             },
           ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "OBJECT",
-          properties: {
-            readable: { type: "BOOLEAN" },
-            distribution_time: { type: "STRING", nullable: true },
-            collection_time: { type: "STRING", nullable: true },
-            note: { type: "STRING" },
+          generationConfig: {
+            responseMimeType: "application/json",
           },
-          required: ["readable", "distribution_time", "collection_time"],
-        },
-        temperature: 0,
-      },
-    };
+        }),
+      }
+    );
 
-    // 4. Gemini API呼び出し
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      return new Response(
-        JSON.stringify({ error: `Gemini APIエラー (${res.status})`, detail: errText }),
-        { status: res.status, headers: { "Content-Type": "application/json" } }
-      );
+    const raw = await response.json();
+    if (!response.ok) {
+      return {
+        statusCode: response.status,
+        body: JSON.stringify({ error: raw?.error?.message || "Gemini API error" }),
+      };
     }
 
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) {
-      return new Response(JSON.stringify({ error: "APIから空のレスポンスが返りました" }), {
-        status: 502,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-
+    const text = raw?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
     const parsed = JSON.parse(text);
-    return new Response(JSON.stringify({ ...parsed, fileName }), {
-      status: 200,
+    const items = Array.isArray(parsed.items) ? parsed.items : [];
+
+    // 既存フロントとの互換性用に先頭要素も残しつつ items を返す
+    const first = items[0] || { readable: false, distribution_time: null, collection_time: null, note: "未検出" };
+    return {
+      statusCode: 200,
       headers: { "Content-Type": "application/json" },
-    });
+      body: JSON.stringify({
+        fileName,
+        items,
+        readable: Boolean(first.readable),
+        distribution_time: first.distribution_time ?? null,
+        collection_time: first.collection_time ?? null,
+        note: first.note || "",
+      }),
+    };
   } catch (err) {
-    return new Response(JSON.stringify({ error: err.message || "Internal Error" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    return {
+      statusCode: 500,
+      body: JSON.stringify({ error: err.message || "サーバーエラー" }),
+    };
   }
-};
+}
