@@ -1,0 +1,51 @@
+    downloadBtn.addEventListener("click", async () => {
+      const sheetName = (document.getElementById("sheetDate").value.trim() || "1220").slice(0, 31);
+      const displayDate = document.getElementById("displayDate").value.trim();
+      const passcode = document.getElementById("passcode").value.trim();
+      const buckets = buildSlotBuckets();
+
+      downloadBtn.disabled = true;
+      statusText.textContent = "Excel生成中...";
+
+      try {
+        const res = await fetch("/.netlify/functions/build-excel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            passcode,
+            sheetName,
+            displayDate,
+            buckets: buckets.map((arr) =>
+              arr.map((it) => ({
+                distMins: it.distMins,
+                collMins: it.collMins,
+                note: it.note || "",
+              }))
+            ),
+          }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `ショップ滞留時間検証_${sheetName}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        log(`テンプレート反映済みExcelをダウンロードしました: ショップ滞留時間検証_${sheetName}.xlsx`);
+        statusText.textContent = "完了";
+      } catch (err) {
+        log(`Excel生成エラー: ${err.message}`);
+        statusText.textContent = "エラー";
+      } finally {
+        downloadBtn.disabled = false;
+      }
+    });
