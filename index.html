@@ -223,6 +223,70 @@
         margin-left: 0;
       }
     }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .actions button {
+      appearance: none;
+      -webkit-appearance: none;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      padding: 11px 18px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      line-height: 1.2;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+      transition: transform 0.12s ease, box-shadow 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    /* 主役：読み取り開始 */
+    #startBtn {
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.24);
+    }
+    #startBtn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.30);
+    }
+
+    /* 副役：Excelダウンロード */
+    #downloadBtn {
+      background: #059669;
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(5, 150, 105, 0.20);
+    }
+    #downloadBtn:hover:not(:disabled) {
+      background: #047857;
+      transform: translateY(-1px);
+    }
+
+    /* 控えめ：選択クリア */
+    #clearFilesBtn {
+      background: #ffffff;
+      color: #334155;
+      border-color: #cbd5e1;
+      box-shadow: none;
+    }
+    #clearFilesBtn:hover:not(:disabled) {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+
+    /* 無効状態はハッキリ薄くして影も消す */
+    .actions button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: none;
+    }
 
     
 
