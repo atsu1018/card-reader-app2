@@ -74,6 +74,7 @@
       background: #fafbfc;
       cursor: pointer;
       transition: border-color 0.15s, background 0.15s, transform 0.15s;
+      align-items: flex-start;
     }
     .drop-zone strong {
       font-size: 1.05rem;
@@ -210,6 +211,52 @@
       font-size: 0.8rem;
       white-space: pre-wrap;
     }
+    .thumb-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+      width: 100%;
+      justify-content: flex-start;
+    }
+    .thumb-item {
+      position: relative;
+      width: 76px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      padding: 4px;
+      box-sizing: border-box;
+    }
+    .thumb-item img {
+      width: 100%;
+      height: 54px;
+      object-fit: cover;
+      border-radius: 4px;
+      display: block;
+    }
+    .thumb-name {
+      font-size: 0.65rem;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 2px;
+    }
+    .thumb-remove {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border-radius: 50%;
+      font-size: 11px;
+      line-height: 18px;
+      background: #24292f;
+      color: #fff;
+    }
+
   </style>
 </head>
 <body>
@@ -239,6 +286,12 @@
       <div id="dropZone" class="drop-zone" role="button" tabindex="0">
         <strong>ここにカード画像またはフォルダをドラッグ＆ドロップ</strong>
         <small>クリックしてファイル選択もできます（選択中：<span id="selectedCount">0</span>枚）</small>
+              <div id="dropZone" class="drop-zone" role="button" tabindex="0">
+        <strong>ここにカード画像またはフォルダをドラッグ＆ドロップ</strong>
+        <small>クリックしてファイル選択もできます（選択中：<span id="selectedCount">0</span>枚）</small>
+        <div id="thumbGrid" class="thumb-grid"></div>
+      </div>
+
       </div>
 
       <div class="actions">
@@ -311,6 +364,50 @@
     const tbody = document.querySelector("#resultTable tbody");
     const slotAvgGrid = document.getElementById("slotAvgGrid");
     const dailyAvgEl = document.getElementById("dailyAvg");
+        const thumbGrid = document.getElementById("thumbGrid");
+    let thumbUrls = [];
+
+    function renderThumbnails() {
+      // 古いURLを破棄してメモリを解放
+      thumbUrls.forEach((url) => URL.revokeObjectURL(url));
+      thumbUrls = [];
+      thumbGrid.innerHTML = "";
+
+      selectedFiles.forEach((file, idx) => {
+        const url = URL.createObjectURL(file);
+        thumbUrls.push(url);
+
+        const item = document.createElement("div");
+        item.className = "thumb-item";
+        item.title = file.name;
+
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = file.name;
+
+        const name = document.createElement("div");
+        name.className = "thumb-name";
+        name.textContent = file.name;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "thumb-remove";
+        btn.textContent = "×";
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation(); // ドロップ枠のクリック（ファイル選択）を発火させない
+          selectedFiles.splice(idx, 1);
+          selectedCountEl.textContent = String(selectedFiles.length);
+          statusText.textContent = selectedFiles.length > 0 ? `${selectedFiles.length}枚の画像を選択中` : "待機中";
+          renderThumbnails();
+        });
+
+        item.appendChild(img);
+        item.appendChild(name);
+        item.appendChild(btn);
+        thumbGrid.appendChild(item);
+      });
+    }
+
 
     function log(msg) {
       const time = new Date().toLocaleTimeString("ja-JP");
@@ -340,6 +437,7 @@
       selectedFiles.sort((a, b) => a.name.localeCompare(b.name, "ja"));
       selectedCountEl.textContent = String(selectedFiles.length);
       statusText.textContent = selectedFiles.length > 0 ? `${selectedFiles.length}枚の画像を選択中` : "待機中";
+      renderThumbnails();
     }
 
     function traverseEntry(entry) {
@@ -429,6 +527,7 @@
       filesInput.value = "";
       selectedCountEl.textContent = "0";
       statusText.textContent = "待機中";
+      renderThumbnails();
       log("選択中の画像をクリアしました。");
     });
 
