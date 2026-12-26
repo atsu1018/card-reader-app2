@@ -335,27 +335,34 @@
             fileName: file.name,
           });
 
-          const distMins = parseHHMM(result.distribution_time);
-          const collMins = parseHHMM(result.collection_time);
-          const slotIdx = distMins != null ? getSlotIndex(distMins) : -1;
+          const entries =
+            Array.isArray(result.items) && result.items.length > 0
+              ? result.items
+              : [result];
 
-          const valid =
-            result.readable === true &&
-            distMins != null &&
-            collMins != null &&
-            collMins >= distMins &&
-            slotIdx !== -1;
+          entries.forEach((item, idx) => {
+            const distMins = parseHHMM(item.distribution_time);
+            const collMins = parseHHMM(item.collection_time);
+            const slotIdx = distMins != null ? getSlotIndex(distMins) : -1;
 
-          allResults.push({
-            fileName: file.name,
-            distMins,
-            collMins,
-            distStr: distMins != null ? formatHHMM(distMins) : "-",
-            collStr: collMins != null ? formatHHMM(collMins) : "-",
-            stayMins: valid ? collMins - distMins : null,
-            slotIdx,
-            valid,
-            note: result.note || (valid ? "" : "判読不能または対象外時刻"),
+            const valid =
+              item.readable === true &&
+              distMins != null &&
+              collMins != null &&
+              collMins >= distMins &&
+              slotIdx !== -1;
+
+            allResults.push({
+              fileName: entries.length > 1 ? `${file.name} (#${idx + 1})` : file.name,
+              distMins,
+              collMins,
+              distStr: distMins != null ? formatHHMM(distMins) : "-",
+              collStr: collMins != null ? formatHHMM(collMins) : "-",
+              stayMins: valid ? collMins - distMins : null,
+              slotIdx,
+              valid,
+              note: item.note || (valid ? "" : "判読不能または対象外時刻"),
+            });
           });
         } catch (err) {
           log(`エラー (${file.name}): ${err.message}`);
