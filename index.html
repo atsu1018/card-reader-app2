@@ -327,7 +327,7 @@
         progressFill.style.width = `${Math.round((i / files.length) * 100)}%`;
 
         try {
-          const { base64, mimeType } = await compressImage(file);
+          const { base64, mimeType } = await compressImage(file, 2048, 0.85);
           const result = await callAnalyzeWithRetry({
             passcode,
             imageBase64: base64,
