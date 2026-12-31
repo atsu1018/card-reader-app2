@@ -1047,6 +1047,7 @@ function editResultRow(index) {
     <td>${r.valid ? formatDuration(r.stayMins) : "-"}</td>
     <td class="${r.valid ? "ok" : ""}">${r.valid ? "対象" : "除外"}</td>
     <td>${r.note}</td>
+        <td><button type="button" class="edit-row-btn" data-index="${i}">修正</button></td>
 
   `;
   tbody.appendChild(tr);
